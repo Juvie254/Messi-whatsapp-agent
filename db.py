@@ -1,11 +1,37 @@
+import os
+
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-DATABASE_URL = "sqlite:///./agent.db"
+load_dotenv()
 
-engine = create_engine(
-    DATABASE_URL, connect_args={"check_same_thread": False}
-)
+
+def _database_url() -> str:
+    """
+    Production: set DATABASE_URL to a hosted Postgres (Neon / Supabase) so data
+    survives Render redeploys and restarts.
+    Local dev: falls back to a SQLite file (DB_PATH, default ./agent.db).
+    """
+    url = os.getenv("DATABASE_URL", "").strip()
+    if url:
+        # Some providers hand out "postgres://", SQLAlchemy wants "postgresql://"
+        if url.startswith("postgres://"):
+            url = url.replace("postgres://", "postgresql://", 1)
+        return url
+    return f"sqlite:///{os.getenv('DB_PATH', './agent.db')}"
+
+
+DATABASE_URL = _database_url()
+
+if DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+else:
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,   # drop dead connections instead of crashing
+        pool_recycle=300,
+    )
 
 SessionLocal = sessionmaker(bind=engine)
 

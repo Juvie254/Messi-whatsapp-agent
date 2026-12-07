@@ -1,35 +1,52 @@
+import logging
+import os
+import re
 from datetime import datetime
-from memory import get_or_create_user
-from entity_extractor import extract_entities
-from context_builder import build_system_prompt
-from llm import call_llm
-from messaging import send_whatsapp_message
-from models import Booking, Message
-from db import SessionLocal
 
-BUSINESS_OWNER_PHONE = "254141625276"
+from context_builder import PROPERTY_LISTINGS, build_system_prompt
+from entity_extractor import extract_entities
+from llm import call_llm
+from memory import get_or_create_user
+from messaging import (
+    send_whatsapp_image,
+    send_whatsapp_message,
+    send_whatsapp_template,
+)
+from models import Booking, Message
+
+logger = logging.getLogger("amara.agent")
+
+# Move these to Render environment variables
+BUSINESS_OWNER_PHONE = os.getenv("BUSINESS_OWNER_PHONE", "254742836995")
+OWNER_TEMPLATE_NAME = os.getenv("OWNER_TEMPLATE_NAME", "new_viewing_booking")
+
+SWAHILI_WORDS = {
+    "habari", "nataka", "nyumba", "sawa", "nzuri", "karibu",
+    "kupanga", "kuona", "hiyo", "nina", "naeza", "lakini",
+    "unapatikana", "ungependa", "nione", "niambie", "natafuta",
+    "bei", "lini", "wapi", "vipi", "ndiyo", "hapana", "asante",
+    "tafadhali", "samahani", "nimepata", "ninataka", "sijui",
+    "hebu", "safi", "poa", "mambo", "leo", "kesho", "wiki",
+}
+
+PHOTO_RE = re.compile(r"SEND_PHOTOS:\s*(\d+)")
+
+REFUSAL_PHRASES = [
+    "name is not important", "don't need my name",
+    "why do you need", "is name important",
+    "jina si muhimu", "usiniulize jina",
+    "jina haihusiki", "si lazima jina",
+]
 
 
 def detect_language(text: str) -> str:
-    swahili_words = [
-        "habari", "nataka", "nyumba", "sawa", "nzuri", "karibu",
-        "kupanga", "kuona", "hiyo", "nina", "naeza", "lakini",
-        "unapatikana", "ungependa", "nione", "niambie", "natafuta",
-        "bei", "lini", "wapi", "vipi", "ndiyo", "hapana", "asante",
-        "tafadhali", "samahani", "nimepata", "ninataka", "sijui",
-        "hebu", "safi", "poa", "mambo", "leo", "kesho", "wiki"
-    ]
-    text_lower = text.lower()
-    swahili_count = sum(1 for word in swahili_words if word in text_lower)
-    return "swahili" if swahili_count >= 1 else "english"
+    # Whole-word matching, so "being" no longer counts as Swahili "bei"
+    words = re.findall(r"[a-z']+", text.lower())
+    return "swahili" if any(w in SWAHILI_WORDS for w in words) else "english"
 
 
-def booking_ready(user):
-    return (
-        user.viewing_date and
-        user.viewing_time and
-        user.client_name
-    )
+def booking_ready(user) -> bool:
+    return bool(user.viewing_date and user.viewing_time and user.client_name)
 
 
 def create_booking(db, user):
@@ -38,7 +55,7 @@ def create_booking(db, user):
         client_name=user.client_name,
         property_interest=user.preferred_location,
         viewing_date=user.viewing_date,
-        viewing_time=user.viewing_time
+        viewing_time=user.viewing_time,
     )
     db.add(booking)
     db.commit()
@@ -50,139 +67,116 @@ def create_booking(db, user):
 
 
 def notify_owner(booking, user):
-    send_whatsapp_message(
-        BUSINESS_OWNER_PHONE,
-        f"""
-🏠 New Viewing Booked!
-Client: {booking.client_name or 'Unknown'}
-Phone: {user.platform_user_id}
-Location Interest: {booking.property_interest or 'Not specified'}
-Date: {booking.viewing_date}
-Time: {booking.viewing_time}
-"""
+    """
+    Never raises: a failed alert must not break the customer's chat.
+    The booking is already saved and visible on /dashboard either way.
+    """
+    params = [
+        booking.client_name or "Unknown",
+        user.platform_user_id,
+        booking.property_interest or "Not specified",
+        booking.viewing_date or "-",
+        booking.viewing_time or "-",
+    ]
+    try:
+        send_whatsapp_template(BUSINESS_OWNER_PHONE, OWNER_TEMPLATE_NAME, params)
+        return
+    except Exception as e:
+        logger.error("Owner template alert failed (is '%s' approved?): %s", OWNER_TEMPLATE_NAME, e)
+
+    try:
+        send_whatsapp_message(
+            BUSINESS_OWNER_PHONE,
+            "🏠 New Viewing Booked!\n"
+            f"Client: {params[0]}\nPhone: {params[1]}\n"
+            f"Location Interest: {params[2]}\nDate: {params[3]}\nTime: {params[4]}",
+        )
+    except Exception as e:
+        logger.error("Owner plain-text fallback failed too. Booking %s is saved: %s", booking.id, e)
+
+
+def _send_photos(phone: str, property_id: int, lang: str):
+    fallback = (
+        "Nitakutumia picha hivi karibuni kutoka kwa wakala wetu! 📸"
+        if lang == "swahili"
+        else "I'll get those photos from our agent shortly! 📸"
     )
+    matched = next((p for p in PROPERTY_LISTINGS if p["id"] == property_id), None)
+    if not matched:
+        send_whatsapp_message(phone, fallback)
+        return
+    try:
+        send_whatsapp_image(
+            phone,
+            matched["image_url"],
+            f"{matched['type']} – {matched['location']}\n"
+            f"{matched['price_rent'] or matched['price_sale']}",
+        )
+    except Exception as e:
+        logger.error("Photo send failed for property %s: %s", property_id, e)
+        send_whatsapp_message(phone, fallback)
 
 
 def process_message(phone: str, text: str):
     user, db = get_or_create_user("whatsapp", phone)
 
     try:
-        # Update last seen
         user.last_seen = datetime.utcnow()
-        db.commit()
 
-        # 1️⃣ Save user message
+        # 1. Save the customer's message and extract facts from it
         db.add(Message(user_id=user.id, role="user", content=text))
-        db.commit()
-
-        # 2️⃣ Extract entities
         extract_entities(user, text)
         db.commit()
 
-        # 3️⃣ Detect returning user
-        previous_assistant_messages = (
+        # 2. Conversation state
+        is_returning = (
             db.query(Message)
-            .filter(
-                Message.user_id == user.id,
-                Message.role == "assistant"
-            )
-            .count()
+            .filter(Message.user_id == user.id, Message.role == "assistant")
+            .count() > 0
         )
-        is_returning = previous_assistant_messages > 0
-
-        # 4️⃣ Detect name state
         name_already_given = bool(user.client_name)
 
-        # 5️⃣ Detect if name was refused by checking recent messages
-        name_refused = False
-        recent_all = (
+        recent = (
             db.query(Message)
             .filter(Message.user_id == user.id)
-            .order_by(Message.timestamp.desc())
+            .order_by(Message.timestamp.desc(), Message.id.desc())
             .limit(10)
             .all()
         )
-        refusal_phrases = [
-            "name is not important", "don't need my name", 
-            "why do you need", "is name important",
-            "jina si muhimu", "usiniulize jina", 
-            "jina haihusiki", "si lazima jina"
-        ]
-        for msg in recent_all:
-            if msg.role == "user":
-                if any(phrase in msg.content.lower() for phrase in refusal_phrases):
-                    name_refused = True
-                    break
+        recent.reverse()
 
-        # 6️⃣ Detect language from current message
+        name_refused = any(
+            m.role == "user" and any(p in m.content.lower() for p in REFUSAL_PHRASES)
+            for m in recent
+        )
         detected_lang = detect_language(text)
 
-        # 7️⃣ Build system prompt with all context
+        # 3. Build prompt and call the model
         system_prompt = build_system_prompt(
             user,
             is_returning,
             name_already_given=name_already_given,
             name_refused=name_refused,
-            detected_lang=detected_lang
+            detected_lang=detected_lang,
         )
-
-        # 8️⃣ Fetch recent conversation history (last 10 messages)
-        recent_messages = (
-            db.query(Message)
-            .filter(Message.user_id == user.id)
-            .order_by(Message.timestamp.desc())
-            .limit(10)
-            .all()
-        )
-        recent_messages.reverse()
-
-        # 9️⃣ Build messages for LLM
         messages = [{"role": "system", "content": system_prompt}]
-        for msg in recent_messages:
-            messages.append({
-                "role": msg.role,
-                "content": msg.content
-            })
-
-        # 🔟 Call LLM
+        messages += [{"role": m.role, "content": m.content} for m in recent]
         reply = call_llm(messages)
 
-        # 1️⃣1️⃣ Save assistant reply
+        # 4. Save and send the reply
         db.add(Message(user_id=user.id, role="assistant", content=reply))
         db.commit()
 
-        # 1️⃣2️⃣ Handle SEND_PHOTOS or normal reply
-        if reply.strip().startswith("SEND_PHOTOS:"):
-            try:
-                property_id = int(reply.strip().split(":")[1].strip())
-                from context_builder import PROPERTY_LISTINGS
-                from messaging import send_whatsapp_image
-                matched = next(
-                    (p for p in PROPERTY_LISTINGS if p["id"] == property_id), 
-                    None
-                )
-                if matched:
-                    send_whatsapp_image(
-                        phone,
-                        matched["image_url"],
-                        f"{matched['type']} – {matched['location']}\n"
-                        f"{matched['price_rent'] or matched['price_sale']}"
-                    )
-                else:
-                    send_whatsapp_message(
-                        phone, 
-                        "I'll get those photos from our agent shortly! 📸"
-                    )
-            except Exception as photo_error:
-                print(f"Photo send error: {photo_error}")
-                send_whatsapp_message(
-                    phone, 
-                    "I'll get those photos from our agent shortly! 📸"
-                )
-        else:
-            send_whatsapp_message(phone, reply)
+        try:
+            photo = PHOTO_RE.search(reply)
+            if photo:
+                _send_photos(phone, int(photo.group(1)), detected_lang)
+            else:
+                send_whatsapp_message(phone, reply)
+        except Exception:
+            logger.exception("Failed to send reply to %s", phone)
 
-        # 1️⃣3️⃣ Silent booking detection
+        # 5. Booking detection
         if booking_ready(user):
             booking = create_booking(db, user)
             notify_owner(booking, user)

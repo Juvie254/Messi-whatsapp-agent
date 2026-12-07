@@ -1,22 +1,33 @@
-from fastapi import FastAPI
+from dotenv import load_dotenv
+
+load_dotenv()  # must run before the other imports read environment variables
+
+import logging
 from contextlib import asynccontextmanager
-from webhooks import router as webhook_router
+
+from fastapi import FastAPI
+
+from dashboard import router as dashboard_router
 from init_db import init_db
+from webhooks import router as webhook_router
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize database on startup
+    # Create tables on startup (also creates new tables added later)
     init_db()
     yield
 
 
-app = FastAPI(
-    title="Inbox Conversion Agent",
-    lifespan=lifespan
-)
+app = FastAPI(title="Inbox Conversion Agent", lifespan=lifespan)
 
 app.include_router(webhook_router)
+app.include_router(dashboard_router)
 
 
 @app.get("/")

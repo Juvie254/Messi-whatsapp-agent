@@ -1,9 +1,7 @@
 fastapi
 uvicorn
-openai
-python-dotenv
-apscheduler
 sqlalchemy
-pytz
+psycopg2-binary
 requests
+python-dotenv
 groq
