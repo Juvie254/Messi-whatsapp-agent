@@ -1,4 +1,5 @@
 import os
+import re
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
@@ -15,9 +16,9 @@ def _database_url() -> str:
     """
     url = os.getenv("DATABASE_URL", "").strip()
     if url:
-        # Some providers hand out "postgres://", SQLAlchemy wants "postgresql://"
-        if url.startswith("postgres://"):
-            url = url.replace("postgres://", "postgresql://", 1)
+        # Providers hand out "postgres://", "postgresql://" or "postgresql+psycopg2://".
+        # Force the psycopg v3 driver, which is the one listed in requirements.txt.
+        url = re.sub(r"^postgres(?:ql)?(?:\+\w+)?://", "postgresql+psycopg://", url)
         return url
     return f"sqlite:///{os.getenv('DB_PATH', './agent.db')}"
 
