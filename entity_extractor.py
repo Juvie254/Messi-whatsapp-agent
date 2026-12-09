@@ -71,13 +71,39 @@ NAME_STOPWORDS = {
     "planning", "hoping", "thinking", "going", "coming", "ready", "available", "free",
     "okay", "ok", "fine", "good", "great", "sorry", "sure", "back", "on", "for", "with",
     "to", "into", "kenyan", "nairobi", "buying", "renting", "after", "wanting", "needing",
+    "irrelevant", "important", "unimportant", "optional", "needed", "necessary", "required",
+    "private", "secret", "confidential", "none", "nothing", "anonymous", "guest", "name",
+    "jina", "mimi", "me", "why", "what", "how", "when", "where", "who", "yes", "no",
+    "yeah", "yep", "nope", "thanks", "thank", "please", "hello", "hi", "hey", "habari",
+    "ndiyo", "hapana", "sawa", "asante", "later", "skip", "now", "its", "it", "is",
+    "kesho", "leo", "tomorrow", "today",
 }
 NAME_EXPLICIT_RE = re.compile(
-    r"\b(?:my name is|my name's|call me|naitwa|jina langu ni)\s+([a-zA-Z]{2,20})\b",
+    r"\b(?:my name is|my name's|name is|name's|call me|naitwa|jina langu ni|jina ni)"
+    r"\s+([a-zA-Z]{2,20})\b",
     re.IGNORECASE,
 )
 # "I'm David" -> only when the name is capitalised, so "i'm looking" is ignored
 NAME_LOOSE_RE = re.compile(r"\b(?i:i am|i['’`]?m|this is)\s+([A-Z][a-z]{1,19})\b")
+
+
+# Used only when the bot has just asked for the name: accepts "David", "It's David",
+# "David Kamau", "Mimi ni David" (the whole message must be that short)
+NAME_REPLY_RE = re.compile(
+    r"^\s*(?:it['’`]?s|it is|mimi ni|ni|i am|i['’`]?m)?\s*([A-Za-z]{2,20})"
+    r"(?:\s+[A-Za-z]{2,20})?\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _extract_reply_name(text: str):
+    m = NAME_REPLY_RE.match(text)
+    if not m:
+        return None
+    name = m.group(1)
+    if name.lower() in NAME_STOPWORDS:
+        return None
+    return name.title()
 
 
 def _extract_budget(t: str):
@@ -148,7 +174,7 @@ def _extract_location(t: str, name: str = None):
     return "CBD" if best[1] == "cbd" else best[1].title()
 
 
-def extract_entities(user, text: str):
+def extract_entities(user, text: str, expecting_name: bool = False):
     """Fill qualification fields on `user` from one message. Only overwrites on a clear match."""
     if not text:
         return
@@ -181,7 +207,7 @@ def extract_entities(user, text: str):
         user.budget = str(budget)
 
     # Name (before location so a name like "Karen" is not read as the estate)
-    name = _extract_name(text)
+    name = _extract_name(text) or (_extract_reply_name(text) if expecting_name else None)
     if name:
         user.client_name = name
 

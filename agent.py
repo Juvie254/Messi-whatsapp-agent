@@ -1,7 +1,7 @@
 import logging
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from context_builder import PROPERTY_LISTINGS, build_system_prompt
 from entity_extractor import extract_entities
@@ -17,7 +17,7 @@ from models import Booking, Message
 logger = logging.getLogger("amara.agent")
 
 # Move these to Render environment variables
-BUSINESS_OWNER_PHONE = os.getenv("BUSINESS_OWNER_PHONE", "254742836995")
+BUSINESS_OWNER_PHONE = os.getenv("BUSINESS_OWNER_PHONE", "254141625276")
 OWNER_TEMPLATE_NAME = os.getenv("OWNER_TEMPLATE_NAME", "new_viewing_booking")
 
 SWAHILI_WORDS = {
@@ -30,6 +30,11 @@ SWAHILI_WORDS = {
 }
 
 PHOTO_RE = re.compile(r"SEND_PHOTOS:\s*(\d+)")
+# The bot's own confirmation wording (see the prompt). If it says this, a booking exists.
+BOOKING_CONFIRM_RE = re.compile(
+    r"viewing\s+(?:is\s+|has\s+been\s+)?(?:booked|confirmed|scheduled)|utembeleo umewekwa",
+    re.IGNORECASE,
+)
 
 REFUSAL_PHRASES = [
     "name is not important", "don't need my name",
@@ -54,8 +59,8 @@ def create_booking(db, user):
         user_id=user.id,
         client_name=user.client_name,
         property_interest=user.preferred_location,
-        viewing_date=user.viewing_date,
-        viewing_time=user.viewing_time,
+        viewing_date=user.viewing_date or "see chat",
+        viewing_time=user.viewing_time or "see chat",
     )
     db.add(booking)
     db.commit()
@@ -64,6 +69,17 @@ def create_booking(db, user):
     user.viewing_time = None
     db.commit()
     return booking
+
+
+def recent_booking_exists(db, user_id: int, minutes: int = 10) -> bool:
+    """Stops the same viewing being recorded twice when both triggers fire."""
+    since = datetime.utcnow() - timedelta(minutes=minutes)
+    return (
+        db.query(Booking)
+        .filter(Booking.user_id == user_id, Booking.created_at >= since)
+        .first()
+        is not None
+    )
 
 
 def notify_owner(booking, user):
@@ -123,9 +139,20 @@ def process_message(phone: str, text: str):
     try:
         user.last_seen = datetime.utcnow()
 
-        # 1. Save the customer's message and extract facts from it
+        # 1. Did the bot just ask for a name? Then a short reply like "David" IS the name.
+        last_assistant = (
+            db.query(Message)
+            .filter(Message.user_id == user.id, Message.role == "assistant")
+            .order_by(Message.timestamp.desc(), Message.id.desc())
+            .first()
+        )
+        asked_for_name = bool(
+            last_assistant and re.search(r"\b(name|jina)\b", (last_assistant.content or "").lower())
+        )
+
+        # Save the customer's message and extract facts from it
         db.add(Message(user_id=user.id, role="user", content=text))
-        extract_entities(user, text)
+        extract_entities(user, text, expecting_name=asked_for_name)
         db.commit()
 
         # 2. Conversation state
@@ -176,8 +203,9 @@ def process_message(phone: str, text: str):
         except Exception:
             logger.exception("Failed to send reply to %s", phone)
 
-        # 5. Booking detection
-        if booking_ready(user):
+        # 5. Booking detection: all details captured, OR the bot confirmed a viewing
+        confirmed = bool(BOOKING_CONFIRM_RE.search(reply)) and not PHOTO_RE.search(reply)
+        if (booking_ready(user) or confirmed) and not recent_booking_exists(db, user.id):
             booking = create_booking(db, user)
             notify_owner(booking, user)
 
