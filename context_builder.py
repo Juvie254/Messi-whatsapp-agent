@@ -2,6 +2,17 @@
 from config import get_listings, get_settings
 
 
+def _media_summary(p):
+    parts = []
+    if p.get("image_url"):
+        parts.append("photo")
+    if p.get("video_url"):
+        parts.append("video")
+    if p.get("link"):
+        parts.append("link to more")
+    return ", ".join(parts) if parts else "None"
+
+
 def format_listings(listings):
     result = ""
     for p in listings:
@@ -10,6 +21,7 @@ Property {p['id']}: {p['type']} – {p['location']}
   Rent: {p['price_rent'] or 'N/A'} | Sale: {p['price_sale'] or 'N/A'}
   Features: {p['features']}
   Status: {p['status']}
+  Media: {_media_summary(p)}
 """
     return result.strip()
 
@@ -117,12 +129,13 @@ Step 4 — Match and recommend maximum 2 properties from the listings.
          NEVER say "we have nothing" when listings exist.
          If no exact match → show closest available option first, then offer to notify.
 
-Step 5 — Offer photos naturally:
-         Swahili: "Ungependa nione picha? 📸"
-         English: "Would you like to see the photos? 📸"
+Step 5 — Share media naturally, only if the property's Media line is not "None":
+         Swahili: "Ungependa nione picha au video? 📸"
+         English: "Would you like to see the photos or video? 📸"
          If yes → output ONLY this text: SEND_PHOTOS:[property_id]
          Example: SEND_PHOTOS:1
          Nothing else. Just that text.
+         If Media is "None" → say our agent will share photos shortly. Never promise media that is not listed.
 
 Step 6 — Book viewing naturally. Ask for name (once only if not given),
          preferred date and time.

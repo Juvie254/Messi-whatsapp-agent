@@ -12,6 +12,7 @@ from messaging import (
     send_whatsapp_image,
     send_whatsapp_message,
     send_whatsapp_template,
+    send_whatsapp_video,
 )
 from models import Booking, Message
 
@@ -116,24 +117,43 @@ def notify_owner(booking, user):
 
 
 def _send_photos(phone: str, property_id: int, lang: str):
+    """Sends whatever media the listing has: photo, video, and/or a link (e.g. an Instagram post)."""
     fallback = (
         "Nitakutumia picha hivi karibuni kutoka kwa wakala wetu! 📸"
         if lang == "swahili"
         else "I'll get those photos from our agent shortly! 📸"
     )
     matched = next((p for p in get_listings() if p["id"] == property_id), None)
-    if not matched or not matched.get("image_url"):
+    if not matched:
         send_whatsapp_message(phone, fallback)
         return
-    try:
-        send_whatsapp_image(
-            phone,
-            matched["image_url"],
-            f"{matched['type']} – {matched['location']}\n"
-            f"{matched['price_rent'] or matched['price_sale']}",
-        )
-    except Exception as e:
-        logger.error("Photo send failed for property %s: %s", property_id, e)
+
+    price = matched.get("price_rent") or matched.get("price_sale") or ""
+    caption = f"{matched['type']} – {matched['location']}\n{price}".strip()
+    sent_any = False
+
+    if matched.get("image_url"):
+        try:
+            send_whatsapp_image(phone, matched["image_url"], caption)
+            sent_any = True
+        except Exception as e:
+            logger.error("Image send failed for property %s: %s", property_id, e)
+
+    if matched.get("video_url"):
+        try:
+            send_whatsapp_video(phone, matched["video_url"], caption)
+            sent_any = True
+        except Exception as e:
+            logger.error("Video send failed for property %s: %s", property_id, e)
+
+    if matched.get("link"):
+        try:
+            send_whatsapp_message(phone, f"{caption}\n{matched['link']}")
+            sent_any = True
+        except Exception as e:
+            logger.error("Link send failed for property %s: %s", property_id, e)
+
+    if not sent_any:
         send_whatsapp_message(phone, fallback)
 
 

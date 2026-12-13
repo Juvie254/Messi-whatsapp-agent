@@ -53,6 +53,16 @@ def send_whatsapp_image(phone: str, image_url: str, caption: str = ""):
     })
 
 
+def send_whatsapp_video(phone: str, video_url: str, caption: str = ""):
+    """video_url must be a public direct link to an .mp4 (H.264/AAC), 16 MB or smaller."""
+    return _post({
+        "messaging_product": "whatsapp",
+        "to": phone,
+        "type": "video",
+        "video": {"link": video_url, "caption": caption},
+    })
+
+
 def _clean_param(value) -> str:
     """Template params cannot contain newlines/tabs or long runs of spaces."""
     text = re.sub(r"\s+", " ", str(value if value is not None else "")).strip()

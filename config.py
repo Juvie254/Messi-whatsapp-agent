@@ -5,7 +5,7 @@ Everything that changes between clients (agency name, listings, payment info)
 lives in two Google Sheet tabs published as CSV, so onboarding a prospect means
 editing a sheet, not code.
 
-  LISTINGS_CSV_URL  -> tab with columns: id,type,location,price_rent,price_sale,features,status,image_url
+  LISTINGS_CSV_URL  -> tab with columns: id,type,location,price_rent,price_sale,features,status,image_url,video_url,link
   SETTINGS_CSV_URL  -> tab with columns: key,value   (business_name, bot_name, payment_info)
 
 Both are optional. If a URL is missing or the sheet is unreachable, the bot keeps
@@ -114,6 +114,8 @@ def _parse_listings(rows: list) -> list:
             "features": row.get("features", ""),
             "status": row.get("status") or "Available",
             "image_url": row.get("image_url", ""),
+            "video_url": row.get("video_url", ""),
+            "link": row.get("link", ""),
         })
     return listings
 
