@@ -3,7 +3,8 @@ import os
 import re
 from datetime import datetime, timedelta
 
-from context_builder import PROPERTY_LISTINGS, build_system_prompt
+from config import get_listings
+from context_builder import build_system_prompt
 from entity_extractor import extract_entities
 from llm import call_llm
 from memory import get_or_create_user
@@ -41,6 +42,9 @@ REFUSAL_PHRASES = [
     "why do you need", "is name important",
     "jina si muhimu", "usiniulize jina",
     "jina haihusiki", "si lazima jina",
+    "name not a must", "not a must", "name not important", "name not necessary",
+    "name is not necessary", "no need for my name", "no need for a name",
+    "rather not say", "rather not give my name",
 ]
 
 
@@ -117,8 +121,8 @@ def _send_photos(phone: str, property_id: int, lang: str):
         if lang == "swahili"
         else "I'll get those photos from our agent shortly! 📸"
     )
-    matched = next((p for p in PROPERTY_LISTINGS if p["id"] == property_id), None)
-    if not matched:
+    matched = next((p for p in get_listings() if p["id"] == property_id), None)
+    if not matched or not matched.get("image_url"):
         send_whatsapp_message(phone, fallback)
         return
     try:
