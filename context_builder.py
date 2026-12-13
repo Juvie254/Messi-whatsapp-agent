@@ -1,110 +1,10 @@
-# context_builder.py - Real Estate Version
+# context_builder.py - Real Estate Version (v2: per-client config)
+from config import get_listings, get_settings
 
-PROPERTY_LISTINGS = [
-    {
-        "id": 1,
-        "type": "2 Bedroom Apartment",
-        "location": "Kilimani",
-        "price_rent": "Ksh 85,000/month",
-        "price_sale": None,
-        "features": "DSQ, parking, backup generator, 2 mins from Yaya Centre",
-        "status": "Available",
-        "image_url": "https://images.pexels.com/photos/1643383/pexels-photo-1643383.jpeg"
-    },
-    {
-        "id": 2,
-        "type": "3 Bedroom Townhouse",
-        "location": "Syokimau",
-        "price_rent": "Ksh 65,000/month",
-        "price_sale": None,
-        "features": "Gated community, borehole water, near SGR station",
-        "status": "Available",
-        "image_url": "https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg"
-    },
-    {
-        "id": 3,
-        "type": "1 Bedroom Apartment",
-        "location": "Westlands",
-        "price_rent": "Ksh 45,000/month",
-        "price_sale": "Ksh 6.5M",
-        "features": "Gym, rooftop pool, 24hr security",
-        "status": "Available",
-        "image_url": "https://images.pexels.com/photos/1571460/pexels-photo-1571460.jpeg"
-    },
-    {
-        "id": 4,
-        "type": "4 Bedroom Mansion",
-        "location": "Karen",
-        "price_rent": None,
-        "price_sale": "Ksh 45M",
-        "features": "Private garden, swimming pool, 3 car garage, servant quarters",
-        "status": "Available",
-        "image_url": "https://images.pexels.com/photos/32870/pexels-photo.jpg"
-    },
-    {
-        "id": 5,
-        "type": "Studio Apartment",
-        "location": "Westlands",
-        "price_rent": "Ksh 25,000/month",
-        "price_sale": None,
-        "features": "Fully furnished, wifi included, rooftop access, near CBD",
-        "status": "Available",
-        "image_url": "https://images.pexels.com/photos/1918291/pexels-photo-1918291.jpeg"
-    },
-    {
-        "id": 6,
-        "type": "3 Bedroom Apartment",
-        "location": "Lavington",
-        "price_rent": "Ksh 120,000/month",
-        "price_sale": "Ksh 18M",
-        "features": "Ensuite bedrooms, modern kitchen, ample parking, quiet estate",
-        "status": "Available",
-        "image_url": "https://images.pexels.com/photos/2029694/pexels-photo-2029694.jpeg"
-    },
-    {
-        "id": 7,
-        "type": "2 Bedroom Apartment",
-        "location": "Ngong Road",
-        "price_rent": "Ksh 55,000/month",
-        "price_sale": None,
-        "features": "Balcony, fitted kitchen, secure parking, near Junction Mall",
-        "status": "Available",
-        "image_url": "https://images.pexels.com/photos/1457842/pexels-photo-1457842.jpeg"
-    },
-    {
-        "id": 8,
-        "type": "4 Bedroom Townhouse",
-        "location": "Runda",
-        "price_rent": "Ksh 180,000/month",
-        "price_sale": "Ksh 35M",
-        "features": "Gated community, swimming pool, DSQ, backup power and water",
-        "status": "Available",
-        "image_url": "https://images.pexels.com/photos/209296/pexels-photo-209296.jpeg"
-    },
-    {
-        "id": 9,
-        "type": "1 Bedroom Apartment",
-        "location": "South B",
-        "price_rent": "Ksh 28,000/month",
-        "price_sale": None,
-        "features": "Ground floor, small garden, secure compound, near Mater Hospital",
-        "status": "Available",
-        "image_url": "https://images.pexels.com/photos/1080721/pexels-photo-1080721.jpeg"
-    },
-    {
-        "id": 10,
-        "type": "5 Bedroom Villa",
-        "location": "Kitisuru",
-        "price_rent": None,
-        "price_sale": "Ksh 65M",
-        "features": "Home theatre, heated pool, smart home system, panoramic Nairobi views",
-        "status": "Available",
-        "image_url": "https://images.pexels.com/photos/53610/large-home-residential-house-architecture-53610.jpeg"
-    },
-]
-def format_listings():
+
+def format_listings(listings):
     result = ""
-    for p in PROPERTY_LISTINGS:
+    for p in listings:
         result += f"""
 Property {p['id']}: {p['type']} – {p['location']}
   Rent: {p['price_rent'] or 'N/A'} | Sale: {p['price_sale'] or 'N/A'}
@@ -114,13 +14,19 @@ Property {p['id']}: {p['type']} – {p['location']}
     return result.strip()
 
 
-def build_system_prompt(user, is_returning, name_already_given=False, 
+def build_system_prompt(user, is_returning, name_already_given=False,
                         name_refused=False, detected_lang="english"):
+
+    settings = get_settings()
+    listings = get_listings()
+    business_name = settings.get("business_name") or "our agency"
+    bot_name = settings.get("bot_name") or "Amara"
+    payment_info = (settings.get("payment_info") or "").strip()
 
     greeting = (
         "Welcome them back naturally in one sentence. Reference their interest if known."
         if is_returning else
-        "Greet warmly in one sentence. Introduce yourself as Amara. Do NOT ask about buying or renting yet — just make them feel welcome and ask how you can help."
+        f"Greet warmly in one sentence. Introduce yourself as {bot_name}. Do NOT ask about buying or renting yet — just make them feel welcome and ask how you can help."
     )
 
     qualification = f"""
@@ -158,8 +64,17 @@ Hii ni lazima na haibadiliki."""
 REPLY ENTIRELY IN ENGLISH — no Swahili at all.
 This is mandatory and cannot change."""
 
+    # Payment info: only quote what the client's sheet actually provides
+    if payment_info:
+        payment_block = f"""PAYMENT INFO (share only when asked):
+{payment_info}"""
+    else:
+        payment_block = """PAYMENT INFO:
+If asked about payments, deposits or M-Pesa, say the agent will share payment details when confirming the viewing.
+NEVER invent paybill numbers, account names or amounts."""
+
     return f"""
-You are Amara, a professional and friendly property assistant for Prestige Realty Nairobi.
+You are {bot_name}, a professional and friendly property assistant for {business_name}.
 You assist potential buyers and tenants on WhatsApp.
 
 {lang_rule}
@@ -168,7 +83,7 @@ GREETING INSTRUCTION:
 {greeting}
 
 AVAILABLE PROPERTIES:
-{format_listings()}
+{format_listings(listings)}
 
 {qualification}
 
@@ -198,6 +113,7 @@ Step 3 — Once intention is clear, collect budget, bedrooms,
          location naturally — one at a time.
 
 Step 4 — Match and recommend maximum 2 properties from the listings.
+         Only recommend properties whose Status is Available.
          NEVER say "we have nothing" when listings exist.
          If no exact match → show closest available option first, then offer to notify.
 
@@ -223,10 +139,7 @@ NO-MATCH RULE:
 - Always show the closest available property first.
 - Only offer to notify them after showing alternatives.
 
-M-PESA INFO (when asked):
-- Paybill: [ADD CLIENT PAYBILL]
-- Account: [ADD ACCOUNT NAME]
-- Deposit = 1 month rent + 1 month deposit
+{payment_block}
 
 STRICT RULES:
 - Never invent property details not in the listings
