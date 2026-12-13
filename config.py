@@ -89,13 +89,32 @@ def _fetch_csv(url: str) -> list:
     response = requests.get(url, timeout=FETCH_TIMEOUT)
     response.raise_for_status()
     text = response.content.decode("utf-8-sig")
+    head = text.lstrip()[:200].lower()
+    if head.startswith("<!doctype") or head.startswith("<html") or "<html" in head:
+        raise ValueError(
+            "This link returns a web page, not CSV. In Google Sheets use "
+            "File > Share > Publish to web, pick the TAB, choose "
+            "'Comma-separated values (.csv)', then copy that link (it contains 'output=csv')."
+        )
     return list(csv.DictReader(io.StringIO(text)))
+
+
+def _clean_row(raw: dict) -> dict:
+    """Lower-cases headers and ignores stray cells beyond the header (DictReader puts those in a list under key None)."""
+    row = {}
+    for key, value in raw.items():
+        if key is None or isinstance(value, list):
+            continue
+        row[(key or "").strip().lower()] = (value or "").strip()
+    return row
 
 
 def _parse_listings(rows: list) -> list:
     listings, seen = [], set()
     for index, raw in enumerate(rows, start=1):
-        row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items()}
+        row = _clean_row(raw)
+        if index == 1 and "type" not in row:
+            logger.error("Listings sheet is missing a 'type' column. Columns found: %s", list(row.keys()))
         if not row.get("type") or not row.get("location"):
             continue  # skip blank or half-filled rows
         try:
@@ -123,7 +142,7 @@ def _parse_listings(rows: list) -> list:
 def _parse_settings(rows: list) -> dict:
     settings = {}
     for raw in rows:
-        row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items()}
+        row = _clean_row(raw)
         if row.get("key"):
             settings[row["key"].lower()] = row.get("value", "")
     return settings
