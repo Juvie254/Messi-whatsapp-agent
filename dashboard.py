@@ -33,6 +33,7 @@ th{background:#fafafa;font-weight:600}a{color:#128c7e}
 .chat{display:flex;flex-direction:column;gap:6px}
 .bubble{max-width:82%;padding:8px 11px;border-radius:10px;font-size:14px;line-height:1.35}
 .user{align-self:flex-start;background:#fff}.assistant{align-self:flex-end;background:#dcf8c6}
+.note{align-self:center;background:#fff3cd;font-size:12px;max-width:92%}
 .ts{display:block;font-size:11px;color:#777;margin-top:3px}
 .empty{padding:14px;color:#777}
 """
@@ -157,9 +158,9 @@ def chat(user_id: int, _: None = Depends(require_auth)):
         bubbles = []
         for m in messages:
             photo = PHOTO_RE.search(m.content or "")
-            text = f"📸 Sent property photos (listing #{photo.group(1)})" if photo else _e(m.content)
+            text = f"📸 Media requested (listing #{photo.group(1)})" if photo else _e(m.content)
             text = text.replace("\n", "<br>")
-            who = "user" if m.role == "user" else "assistant"
+            who = {"user": "user", "system": "note"}.get(m.role, "assistant")
             bubbles.append(
                 f"<div class='bubble {who}'>{text}<span class='ts'>{_fmt(m.timestamp)}</span></div>"
             )

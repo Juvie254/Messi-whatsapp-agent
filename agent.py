@@ -211,7 +211,11 @@ def process_message(phone: str, text: str):
             detected_lang=detected_lang,
         )
         messages = [{"role": "system", "content": system_prompt}]
-        messages += [{"role": m.role, "content": m.content} for m in recent]
+        messages += [
+            {"role": m.role, "content": m.content}
+            for m in recent
+            if m.role in ("user", "assistant")
+        ]
         reply = call_llm(messages)
 
         # 4. Save and send the reply

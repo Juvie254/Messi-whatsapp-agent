@@ -135,6 +135,7 @@ Step 5 — Share media naturally, only if the property's Media line is not "None
          If yes → output ONLY this text: SEND_PHOTOS:[property_id]
          Example: SEND_PHOTOS:1
          Nothing else. Just that text.
+         If you offered media for more than one property and the client just says "yes", send the FIRST property you mentioned.
          If Media is "None" → say our agent will share photos shortly. Never promise media that is not listed.
 
 Step 6 — Book viewing naturally. Ask for name (once only if not given),
