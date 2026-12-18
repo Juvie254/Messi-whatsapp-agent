@@ -15,6 +15,7 @@ from messaging import (
     send_whatsapp_video,
 )
 from models import Booking, Message
+from reset import reset_by_phone
 
 logger = logging.getLogger("amara.agent")
 
@@ -30,6 +31,14 @@ SWAHILI_WORDS = {
     "tafadhali", "samahani", "nimepata", "ninataka", "sijui",
     "hebu", "safi", "poa", "mambo", "leo", "kesho", "wiki",
 }
+
+# Phones allowed to wipe their own chat by texting /reset (digits with country code, comma-separated)
+RESET_NUMBERS = {
+    "".join(ch for ch in n if ch.isdigit())
+    for n in os.getenv("RESET_NUMBERS", "").split(",")
+    if n.strip()
+}
+RESET_COMMANDS = {"/reset", "reset demo"}
 
 PHOTO_RE = re.compile(r"SEND_PHOTOS:\s*(\d+)")
 # The bot's own confirmation wording (see the prompt). If it says this, a booking exists.
@@ -158,6 +167,15 @@ def _send_photos(phone: str, property_id: int, lang: str):
 
 
 def process_message(phone: str, text: str):
+    # Demo helper: wipe this phone's chat so a screen recording starts clean
+    if text.strip().lower() in RESET_COMMANDS and phone in RESET_NUMBERS:
+        reset_by_phone(phone)
+        try:
+            send_whatsapp_message(phone, "✅ Demo chat cleared. Send a new message to start fresh.")
+        except Exception:
+            logger.exception("Reset confirmation failed for %s", phone)
+        return
+
     user, db = get_or_create_user("whatsapp", phone)
 
     try:

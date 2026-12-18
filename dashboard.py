@@ -5,12 +5,13 @@ import secrets
 from datetime import timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from sqlalchemy import func
 
 from db import SessionLocal
 from models import Booking, Message, User
+from reset import reset_lead
 
 router = APIRouter(prefix="/dashboard")
 security = HTTPBasic()
@@ -172,10 +173,26 @@ def chat(user_id: int, _: None = Depends(require_auth)):
             f"Wants to {_e(user.intent) or '?'} · Budget {_e(user.budget) or '?'} · "
             f"{_e(user.bedrooms) or '?'} bed · {_e(user.preferred_location) or '?'}</div>"
         )
+        reset_form = (
+            f"<form method='post' action='/dashboard/reset/{user.id}' "
+            """onsubmit="return confirm('Delete this lead, all its messages and bookings?')">"""
+            "<button style='margin:0 0 12px;padding:8px 12px;border:0;border-radius:6px;"
+            "background:#d93025;color:#fff'>Delete this lead's data</button></form>"
+        )
         body = (
             "<p><a href='/dashboard'>← Back</a></p>"
-            f"{details}<div class='chat'>{''.join(bubbles) or '<div class=empty>No messages.</div>'}</div>"
+            f"{details}{reset_form}<div class='chat'>{''.join(bubbles) or '<div class=empty>No messages.</div>'}</div>"
         )
         return _page("Conversation", body)
     finally:
         db.close()
+
+
+@router.post("/reset/{user_id}")
+def reset(user_id: int, _: None = Depends(require_auth)):
+    db = SessionLocal()
+    try:
+        reset_lead(db, user_id)
+    finally:
+        db.close()
+    return RedirectResponse(url="/dashboard", status_code=303)
