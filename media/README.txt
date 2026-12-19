@@ -1,11 +1,16 @@
 The folder for the photos/videos
-https://c8.alamy.com/comp/GY3H56/new-modern-apartment-house-GY3H56.jpg
-https://images.pexels.com/photos/1643383/pexels-photo-1643383.jpeg (apartment interior)
-https://images.pexels.com/photos/1571460/pexels-photo-1571460.jpeg
-https://images.pexels.com/photos/1918291/pexels-photo-1918291.jpeg
+https://images.pexels.com/photos/1457842/pexels-photo-1457842.jpeg
+https://images.pexels.com/photos/1643383/pexels-photo-1643383.jpeg|https://images.pexels.com/photos/1457842/pexels-photo-1457842.jpeg|https://images.pexels.com/photos/2029694/pexels-photo-2029694.jpeg
 https://images.pexels.com/photos/2029694/pexels-photo-2029694.jpeg
-https://thedevoteddomestic.com/wp-content/uploads/2023/02/loft-apartment-decorating-scaled.jpg
-https://images.pexels.com/photos/28681441/pexels-photo-28681441.jpeg
-https://images.pexels.com/photos/36878353/pexels-photo-36878353.png
-https://images.pexels.com/photos/7501130/pexels-photo-7501130.jpeg
-https://images.pexels.com/photos/32570640/pexels-photo-32570640.png
+https://images.pexels.com/photos/1918291/pexels-photo-1918291.jpeg
+https://images.pexels.com/photos/1571460/pexels-photo-1571460.jpeg
+https://images.pexels.com/photos/1571460/pexels-photo-1571460.jpeg|https://images.pexels.com/photos/1643383/pexels-photo-1643383.jpeg
+https://images.pexels.com/photos/2029694/pexels-photo-2029694.jpeg
+https://images.pexels.com/photos/1457842/pexels-photo-1457842.jpeg
+https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg|https://images.pexels.com/photos/209296/pexels-photo-209296.jpeg|https://images.pexels.com/photos/53610/large-home-residential-house-architecture-53610.jpeg
+https://images.pexels.com/photos/209296/pexels-photo-209296.jpeg
+https://images.pexels.com/photos/32870/pexels-photo.jpg
+https://images.pexels.com/photos/1457842/pexels-photo-1457842.jpeg
+https://images.pexels.com/photos/1080721/pexels-photo-1080721.jpeg
+https://images.pexels.com/photos/1396122/pexels-photo-1396122.jpeg
+https://images.pexels.com/photos/53610/large-home-residential-house-architecture-53610.jpeg
