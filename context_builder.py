@@ -4,8 +4,9 @@ from config import get_listings, get_settings
 
 def _media_summary(p):
     parts = []
-    if p.get("image_url"):
-        parts.append("photo")
+    image_count = len([u for u in (p.get("image_url") or "").replace("\n", "|").split("|") if u.strip()])
+    if image_count:
+        parts.append("photo" if image_count == 1 else f"{image_count} photos")
     if p.get("video_url"):
         parts.append("video")
     if p.get("link"):

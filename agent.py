@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+import time
 from datetime import datetime, timedelta
 
 from config import get_listings
@@ -39,6 +40,10 @@ RESET_NUMBERS = {
     if n.strip()
 }
 RESET_COMMANDS = {"/reset", "reset demo"}
+
+# image_url cells may hold several links separated by | (or new lines); send at most this many
+MAX_PHOTOS = 5
+IMAGE_SPLIT_RE = re.compile(r"[|\n]+")
 
 PHOTO_RE = re.compile(r"SEND_PHOTOS:\s*(\d+)")
 # The bot's own confirmation wording (see the prompt). If it says this, a booking exists.
@@ -141,12 +146,16 @@ def _send_photos(phone: str, property_id: int, lang: str):
     caption = f"{matched['type']} – {matched['location']}\n{price}".strip()
     sent_any = False
 
-    if matched.get("image_url"):
+    images = [u.strip() for u in IMAGE_SPLIT_RE.split(matched.get("image_url") or "") if u.strip()]
+    for index, image_url in enumerate(images[:MAX_PHOTOS]):
         try:
-            send_whatsapp_image(phone, matched["image_url"], caption)
+            # Caption only on the first photo so the chat is not repeated text
+            send_whatsapp_image(phone, image_url, caption if index == 0 else "")
             sent_any = True
         except Exception as e:
-            logger.error("Image send failed for property %s: %s", property_id, e)
+            logger.error("Image %s send failed for property %s: %s", index + 1, property_id, e)
+        if index < min(len(images), MAX_PHOTOS) - 1:
+            time.sleep(0.4)  # keeps the photos arriving in order
 
     if matched.get("video_url"):
         try:
